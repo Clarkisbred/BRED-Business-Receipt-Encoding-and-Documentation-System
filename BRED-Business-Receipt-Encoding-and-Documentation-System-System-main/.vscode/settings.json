@@ -1,0 +1,5 @@
+{
+    "java.configuration.updateBuildConfiguration": "automatic",
+    "deno.enable": false,
+    "deno.enablePaths": ["receipt-management-system/supabase/functions"]
+}
