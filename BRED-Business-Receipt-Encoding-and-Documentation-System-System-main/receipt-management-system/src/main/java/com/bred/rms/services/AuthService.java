@@ -36,17 +36,15 @@ public final class AuthService implements AuthApi {
             throw new AuthException(signInMessage(e));
         }
         sessions.set(session);
-        try {
-            User u = users.findById(session.userId()).orElse(null);
-            if (u == null) throw fail("This account has no profile yet. Ask an administrator to set it up.");
-            if (u.accountStatus() == AccountStatus.PENDING) throw fail("Your registration is pending administrator approval.");
-            if (u.accountStatus() == AccountStatus.REJECTED) throw fail("Your registration was rejected. Please contact an administrator.");
-            if (!u.active()) throw fail("This account is inactive.");
-            current = u;
-            return u;
-        } catch (RepositoryException e) {
-            throw fail(e.getMessage());
-        }
+            try {
+                User u = users.findById(session.userId()).orElse(null);
+                String problem = accessProblem(u);
+                if (problem != null) throw fail(problem);
+                current = u;
+                return u;
+            } catch (RepositoryException e) {
+                throw fail(e.getMessage());
+            }
     }
 
     /** Validates and submits a registration request without creating a local sign-in session. */
@@ -115,4 +113,34 @@ public final class AuthService implements AuthApi {
         if (e.status() == 429) return "Too many attempts. Please wait a moment and try again.";
         return "Sign-in failed (HTTP " + e.status() + "). Please try again.";
     }
+
+    @Override public User restoreSession() throws AuthException {
+    try {
+        if (!sessions.restore()) return null;
+    } catch (SupabaseException e) {
+        throw new AuthException(signInMessage(e));        // offline
+    }
+    Session session = sessions.current().orElse(null);
+    if (session == null) return null;
+    try {
+        User u = users.findById(session.userId()).orElse(null);
+        if (accessProblem(u) != null) {                   // deactivated/rejected/removed
+            sessions.clear();
+            return null;
+        }
+        current = u;
+        return u;
+    } catch (RepositoryException e) {                     // profile load failed: keep token
+        sessions.suspend();
+        throw new AuthException(e.getMessage());
+    }
+}
+
+private static String accessProblem(User u) {
+    if (u == null) return "This account has no profile yet. Ask an administrator to set it up.";
+    if (u.accountStatus() == AccountStatus.PENDING) return "Your registration is pending administrator approval.";
+    if (u.accountStatus() == AccountStatus.REJECTED) return "Your registration was rejected. Please contact an administrator.";
+    if (!u.active()) return "This account is inactive.";
+    return null;
+}
 }

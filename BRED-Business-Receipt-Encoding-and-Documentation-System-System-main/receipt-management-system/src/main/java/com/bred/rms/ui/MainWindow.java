@@ -66,6 +66,25 @@ public final class MainWindow extends JFrame {
         cards.show(root, "login");
 
         installTray();
+        resumeSavedSession();
+    }
+
+    private void resumeSavedSession() {
+        BackgroundTask.run(ctx.auth::restoreSession, user -> {
+            if (user != null) enterShell();
+        }, error -> login.showMessage(error instanceof AuthException ? error.getMessage()
+                : "Couldn't resume your last session. Please sign in."));
+    }
+
+    private void enterShell() {
+        if (shell != null) return;
+        ctx.auth.onSessionExpired(() -> javax.swing.SwingUtilities.invokeLater(() -> {
+            showLogin();
+            login.showMessage("Your session expired. Please sign in again.");
+        }));
+        shell = new Shell(ctx, this::signOut);
+        root.add(shell, "shell");
+        cards.show(root, "shell");
     }
 
     /** Hides to the system tray on close instead of exiting. Falls back to normal exit if no tray exists. */
@@ -105,13 +124,7 @@ public final class MainWindow extends JFrame {
 
     private void attemptLogin(String email, char[] password, java.util.function.Consumer<String> done) {
         BackgroundTask.run(() -> ctx.auth.login(email, password), user -> {
-            ctx.auth.onSessionExpired(() -> javax.swing.SwingUtilities.invokeLater(() -> {
-                showLogin();
-                login.showMessage("Your session expired. Please sign in again.");
-            }));
-            shell = new Shell(ctx, this::signOut);
-            root.add(shell, "shell");
-            cards.show(root, "shell");
+            enterShell();
             done.accept(null);
         }, error -> done.accept(error instanceof AuthException ? error.getMessage()
                 : "Something went wrong while signing in. Please try again."));

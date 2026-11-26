@@ -24,4 +24,6 @@ public interface AuthApi {
 
     /** Registers a callback for when the session can no longer be used and the user must sign in again. */
     void onSessionExpired(Runnable callback);
+
+    default User restoreSession() throws AuthException { return null; }
 }
